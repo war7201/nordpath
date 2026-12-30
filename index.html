@@ -21,6 +21,15 @@
   dl div { display: flex; flex-direction: column-reverse; }
   dt { font-size: 14px; color: #b5c9c2; }
   dd { margin: 0; font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  dl.zeit { grid-template-columns: 1fr 1fr; }
+  #werte details { margin-bottom: 8px; }
+  #werte summary { padding: 6px 0; font-weight: 600; }
+  #profil { display: block; width: 100%; height: 56px; }
+  #profil path { fill: #2b4a45; stroke: #a9ecc8; stroke-width: 2; vector-effect: non-scaling-stroke; }
+  #profil line { stroke: #fff; stroke-width: 2; vector-effect: non-scaling-stroke; }
+  #hoehen { font-size: 14px; color: #b5c9c2; margin: 6px 0; }
+  .wahl { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 14px; color: #b5c9c2; }
+  select { display: block; width: 100%; min-height: 44px; padding: 0 8px; border: 0; border-radius: 8px; background: #2b4a45; color: #f1f6f3; font: 17px -apple-system, system-ui, sans-serif; }
   #genau { font-size: 14px; color: #b5c9c2; }
   #meldung { font-weight: 600; color: #f0c674; }
   #meldung.bad, dd.bad { color: #ff9d8f; }
@@ -48,6 +57,19 @@
         <div><dt>Reststrecke</dt><dd id="rest">–</dd></div>
         <div><dt>zur Route</dt><dd id="abstand">–</dd></div>
       </dl>
+      <dl class="zeit">
+        <div><dt id="hiertext">Umkehr hier bis</dt><dd id="hier">–</dd></div>
+        <div><dt id="zieltext">Umkehr am Ziel bis</dt><dd id="ziel">–</dd></div>
+      </dl>
+      <details>
+        <summary>Höhenprofil und Zeiten</summary>
+        <svg id="profil" viewBox="0 0 500 56" preserveAspectRatio="none" role="img" aria-label="Höhenprofil"><path /><line y1="0" y2="56" /></svg>
+        <div id="hoehen"></div>
+        <div class="wahl">
+          <label>Puffer<select id="puffer"><option value="30">30 min</option><option value="60" selected>60 min</option><option value="90">90 min</option><option value="120">120 min</option></select></label>
+          <label>Tempo<select id="tempo"><option value="0.8">20 % schneller</option><option value="1" selected>Normtempo</option><option value="1.2">20 % langsamer</option><option value="1.5">50 % langsamer</option></select></label>
+        </div>
+      </details>
     </div>
     <div id="genau"></div>
     <div class="knoepfe">
@@ -128,10 +150,23 @@ function distance(a, b) {
   return 2 * R * Math.asin(Math.sqrt(s));
 }
 
-function buildRoute(name, points) {
+const CLIMB = 5; // Höhenänderungen zählen erst ab dieser Schwelle in Metern
+
+// ele: Höhen je Punkt oder null, wenn sie fehlen
+function buildRoute(name, points, ele) {
   const cum = [0];
   for (let i = 1; i < points.length; i++) cum.push(cum[i - 1] + distance(points[i - 1], points[i]));
-  return { name, points, cum, length: cum[cum.length - 1] };
+  const route = { name, points, cum, length: cum[cum.length - 1] };
+  if (!ele) return route;
+  const up = [0], down = [0];
+  let ref = ele[0];
+  for (let i = 1; i < ele.length; i++) {
+    const step = Math.abs(ele[i] - ref) >= CLIMB ? ele[i] - ref : 0;
+    if (step) ref = ele[i];
+    up.push(up[i - 1] + Math.max(0, step));
+    down.push(down[i - 1] + Math.max(0, -step));
+  }
+  return { ...route, ele, up, down };
 }
 
 function parseGpx(text) {
@@ -140,12 +175,13 @@ function parseGpx(text) {
   const line = xml.getElementsByTagName('trk')[0] || xml.getElementsByTagName('rte')[0];
   if (!line) throw new Error('Die GPX-Datei enthält keine Route');
   const tag = line.localName === 'trk' ? 'trkpt' : 'rtept';
-  const points = [...line.getElementsByTagName(tag)]
-    .map(p => [parseFloat(p.getAttribute('lon')), parseFloat(p.getAttribute('lat'))])
-    .filter(p => Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 90);
+  const nodes = [...line.getElementsByTagName(tag)]
+    .map(p => ({ pos: [parseFloat(p.getAttribute('lon')), parseFloat(p.getAttribute('lat'))], ele: [...p.children].find(c => c.localName === 'ele') }))
+    .filter(p => Math.abs(p.pos[0]) <= 180 && Math.abs(p.pos[1]) <= 90);
+  const points = nodes.map(p => p.pos), ele = nodes.map(p => p.ele ? parseFloat(p.ele.textContent) : NaN);
   if (points.length < 2) throw new Error('Die GPX-Datei enthält keine Route');
   const name = [...line.children].find(c => c.localName === 'name');
-  return buildRoute(name && name.textContent.trim() || 'Route', points);
+  return buildRoute(name && name.textContent.trim() || 'Route', points, ele.every(isFinite) && ele.some(e => e !== 0) ? ele : null); // nur Nullen heißt: Planer ohne Höhen
 }
 
 // Nächste Stelle der Route zwischen den Streckenmetern from und to; bei fast gleichem Abstand die frühere
@@ -181,6 +217,50 @@ function track(route, pos, accuracy, time, last) {
   if (near(hit)) return { along: hit.along, off: hit.off, onRoute: true, time, misses: 0 };
   return { along: last ? last.along : 0, off: hit.off, onRoute: false, time: last ? last.time : 0, misses: (last ? last.misses : 0) + 1 };
 }
+// Gehzeit nach DIN 33466 in Stunden: größere Teilzeit plus Hälfte der kleineren
+function walkTime(m, up, down) {
+  const flat = m / 4000, steep = up / 300 + down / 500;
+  return Math.max(flat, steep) + Math.min(flat, steep) / 2;
+}
+
+// Höhe und bisherige Höhenmeter am Streckenmeter along
+function heightAt(route, along) {
+  let i = route.cum.findIndex(c => c >= along);
+  if (i < 1) i = i < 0 ? route.cum.length - 1 : 1;
+  const seg = route.cum[i] - route.cum[i - 1], t = seg ? Math.max(0, Math.min(1, (along - route.cum[i - 1]) / seg)) : 1;
+  const mix = list => list[i - 1] + t * (list[i] - list[i - 1]);
+  return { ele: mix(route.ele), up: mix(route.up), down: mix(route.down) };
+}
+
+// Kürzester Weg zum Start: zurück oder, wenn die Route dort auch endet, weiter auf der Route
+function wayHome(route, along) {
+  const here = heightAt(route, along), end = route.points.length - 1;
+  const back = walkTime(along, here.down, here.up);
+  if (distance(route.points[0], route.points[end]) > 200) return { hours: back, ahead: false };
+  const rest = walkTime(route.length - along, route.up[end] - here.up, route.down[end] - here.down);
+  return rest < back ? { hours: rest, ahead: true } : { hours: back, ahead: false };
+}
+
+// Sonnenuntergang (Mittelpunkt bei -0,833°) am Kalendertag von date, NOAA-Formeln. Ohne Ereignis null
+function sunset(date, [lon, lat]) {
+  const noon = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), 12) - lon * 240000;
+  let time = noon;
+  for (let i = 0; i < 5; i++) {
+    const c = (time / 86400000 - 10957.5) / 36525;
+    const L = (280.46646 + 36000.76983 * c) * RAD, M = (357.52911 + 35999.05029 * c) * RAD, e = 0.016708634 - 0.000042037 * c;
+    const node = (125.04 - 1934.136 * c) * RAD, tilt = (23.439291 - 0.0130042 * c + 0.00256 * Math.cos(node)) * RAD;
+    const sun = L + (1.914602 * Math.sin(M) + 0.019993 * Math.sin(2 * M) + 0.000289 * Math.sin(3 * M) - 0.00569 - 0.00478 * Math.sin(node)) * RAD;
+    const decl = Math.asin(Math.sin(tilt) * Math.sin(sun)), y = Math.tan(tilt / 2) ** 2;
+    const equation = 4 / RAD * (y * Math.sin(2 * L) - 2 * e * Math.sin(M) + 4 * e * y * Math.sin(M) * Math.cos(2 * L) - y * y / 2 * Math.sin(4 * L) - 1.25 * e * e * Math.sin(2 * M));
+    const cosH = (Math.sin(-0.833 * RAD) - Math.sin(lat * RAD) * Math.sin(decl)) / (Math.cos(lat * RAD) * Math.cos(decl));
+    if (!(Math.abs(cosH) <= 1)) return null;
+    time = noon + (4 * Math.acos(cosH) / RAD - equation) * 60000;
+  }
+  return time;
+}
+
+// Spanne des spätesten Rückwegs in ms: [mit 20 % Zuschlag, im gewählten Tempo]
+const turnTimes = (dark, buffer, pace, hours) => [1.2, 1].map(k => dark - buffer * 60000 - k * pace * hours * 3600000);
 function mapStyle() {
   const kind = (...k) => ['in', ['get', 'kind'], ['literal', k]];
   const width = (a, b) => ['interpolate', ['exponential', 1.5], ['zoom'], 10, a, 17, b];
@@ -235,6 +315,9 @@ const load = key => store('readonly', s => s.get(key));
 const save = (key, value) => store('readwrite', s => s.put(value, key));
 
 const km = m => (m / 1000).toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' km';
+const clock = t => new Date(t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+const span = times => [...new Set(times.map(t => clock(Math.floor(t / 300000) * 300000)))].join('–'); // auf 5 Minuten abgerundet
+const duration = hours => { const min = Math.round(hours * 60); return Math.floor(min / 60) + ':' + String(min % 60).padStart(2, '0') + ' h'; };
 const say = (text, bad) => { $('meldung').textContent = text || ''; $('meldung').className = bad ? 'bad' : ''; };
 
 const sayGps = (text, bad) => { say(text, bad); gpsMessage = !!text; };
@@ -281,9 +364,44 @@ function showRoute(fit) {
   $('name').textContent = route.name;
   $('strecke').textContent = km(route.length);
   $('werte').hidden = false;
+  showProfile();
   showProgress();
   if (fit) map.fitBounds(route.points.reduce((b, p) => b.extend(p), new maplibregl.LngLatBounds(route.points[0], route.points[0])), { padding: 40, duration: 0 });
   if (!route.points.every(inMap)) say('Ein Teil der Route liegt außerhalb der Karte', true);
+}
+
+const STEPS = 500;
+const samples = () => Array.from({ length: STEPS + 1 }, (_, i) => i / STEPS * route.length);
+
+function showProfile() {
+  $('profil').style.display = route.ele ? '' : 'none';
+  if (!route.ele) return;
+  const heights = samples().map(s => heightAt(route, s).ele), low = Math.min(...heights), range = Math.max(50, Math.max(...heights) - low);
+  $('profil').querySelector('path').setAttribute('d', 'M0 56' + heights.map((h, i) => 'L' + i / STEPS * 500 + ' ' + (52 - 48 * (h - low) / range).toFixed(1)).join('') + 'L500 56Z');
+  // fernster Punkt: dort dauert der Weg zum Start am längsten
+  route.farthest = samples().map(s => wayHome(route, s).hours).reduce((a, b) => Math.max(a, b));
+}
+
+function showTimes(here) {
+  const line = $('profil').querySelector('line');
+  line.style.display = here ? '' : 'none';
+  $('hier').textContent = $('ziel').textContent = '–';
+  $('hier').className = '';
+  $('hiertext').textContent = 'Umkehr hier bis';
+  if (!route.ele) { $('hoehen').textContent = 'Keine Höhen in der Route, deshalb keine Zeiten. Vor dem Update geladene Routen bitte neu öffnen.'; return; }
+  const end = route.points.length - 1, up = route.up[end], down = route.down[end];
+  const dark = sunset(new Date(), route.points[0]), buffer = +$('puffer').value, pace = +$('tempo').value;
+  $('hoehen').textContent = `Aufstieg ${Math.round(up)} m, Abstieg ${Math.round(down)} m, Gehzeit ${duration(pace * walkTime(route.length, up, down))} ohne Pausen. ` +
+    (dark === null ? 'Heute kein Sonnenuntergang, deshalb keine Umkehrzeit.' : `Sonnenuntergang heute ${clock(dark)}.`);
+  if (here) { line.setAttribute('x1', progress.along / route.length * 500); line.setAttribute('x2', progress.along / route.length * 500); }
+  $('zieltext').textContent = distance(route.points[0], route.points[end]) > 200 ? 'Umkehr am Ziel bis' : 'Am fernsten Punkt bis';
+  if (dark === null) return;
+  $('ziel').textContent = span(turnTimes(dark, buffer, pace, route.farthest));
+  if (!here) return;
+  const home = wayHome(route, progress.along), times = turnTimes(dark, buffer, pace, home.hours);
+  if (home.ahead) $('hiertext').textContent = 'Weiter hier bis';
+  $('hier').textContent = span(times);
+  $('hier').className = Date.now() > times[0] ? 'bad' : '';
 }
 
 const inMap = p => p[0] >= bounds[0][0] && p[0] <= bounds[1][0] && p[1] >= bounds[0][1] && p[1] <= bounds[1][1];
@@ -293,6 +411,7 @@ function showProgress() {
   $('rest').textContent = known && progress.onRoute ? km(route.length - progress.along) : '–';
   $('abstand').textContent = !known || !isFinite(progress.off) ? '–' : progress.off < 1000 ? Math.round(progress.off) + ' m' : km(progress.off);
   $('abstand').className = known && progress.misses >= 3 ? 'bad' : '';
+  showTimes(known && progress.onRoute);
 }
 
 async function chooseGpx(file) {
@@ -352,6 +471,10 @@ function startPosition() {
 for (const id of ['kartendatei', 'kartendatei2']) $(id).onchange = e => e.target.files[0] && chooseMap(e.target.files[0]);
 $('gpxdatei').onchange = e => { if (e.target.files[0]) chooseGpx(e.target.files[0]); e.target.value = ''; };
 $('position').onclick = startPosition;
+for (const id of ['puffer', 'tempo']) {
+  $(id).value = localStorage.getItem('nordpath-' + id) || $(id).value;
+  $(id).onchange = () => { localStorage.setItem('nordpath-' + id, $(id).value); showProgress(); };
+}
 
 (async () => {
   if (navigator.serviceWorker) navigator.serviceWorker.register('sw.js').catch(e => say('Offline-Start nicht möglich: ' + e.message, true));
