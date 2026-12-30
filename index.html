@@ -33,9 +33,16 @@
   #genau { font-size: 14px; color: #b5c9c2; }
   #meldung { font-weight: 600; color: #f0c674; }
   #meldung.bad, dd.bad { color: #ff9d8f; }
-  .knoepfe { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 8px; }
+  .knoepfe { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
   button, label.knopf { display: flex; align-items: center; justify-content: center; min-height: 50px; padding: 0 8px; border: 0; border-radius: 8px; background: #a9ecc8; color: #102626; font: inherit; font-weight: 600; text-align: center; }
-  label.zweit { background: #2b4a45; color: #f1f6f3; }
+  button.zweit, label.zweit { background: #2b4a45; color: #f1f6f3; }
+  button.not { background: #ff9d8f; }
+  dialog { box-sizing: border-box; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; background: #102626; color: #f1f6f3; padding: calc(env(safe-area-inset-top) + 24px) 20px calc(env(safe-area-inset-bottom) + 20px); }
+  dialog button, dialog label.knopf, #start button { width: 100%; box-sizing: border-box; margin-top: 12px; }
+  #liste label { display: flex; gap: 12px; align-items: center; min-height: 48px; border-bottom: 1px solid #2b4a45; }
+  #liste input { flex: none; width: 24px; height: 24px; margin: 0; accent-color: #a9ecc8; }
+  #liste .bad, #alter.bad { color: #ff9d8f; }
+  #koordinaten { font-size: 34px; font-weight: 700; font-variant-numeric: tabular-nums; -webkit-user-select: all; user-select: all; }
   input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; }
   #punkt { width: 18px; height: 18px; border-radius: 50%; background: #1769e0; border: 3px solid #fff; box-shadow: 0 0 5px #0008; }
 </style>
@@ -46,6 +53,7 @@
   <h1>NORDPATH</h1>
   <p>Wähle die Kartendatei <b>karte-hohe-mark.pmtiles</b> aus der Dateien-App. Sie bleibt auf diesem iPhone.</p>
   <label class="knopf">Kartendatei wählen<input type="file" id="kartendatei"></label>
+  <button class="not" data-notruf>Notruf</button>
 </div>
 <footer>
   <div id="meldung" role="status"></div>
@@ -75,10 +83,26 @@
     <div class="knoepfe">
       <button id="position">Position</button>
       <label class="knopf">GPX öffnen<input type="file" id="gpxdatei"></label>
-      <label class="knopf zweit">Karte wechseln<input type="file" id="kartendatei2"></label>
+      <button class="zweit" id="pruefen">Startprüfung</button>
+      <button class="not" data-notruf>Notruf</button>
     </div>
   </div>
 </footer>
+<dialog id="pruefung">
+  <h1>Startprüfung</h1>
+  <div id="liste"></div>
+  <p>Haken verfallen nach 24 Stunden, bei der Vorhersage nach 12. Eine neue Route setzt alle zurück.</p>
+  <label class="knopf zweit">Karte wechseln<input type="file" id="kartendatei2"></label>
+  <button data-zu>Schließen</button>
+</dialog>
+<dialog id="notruf">
+  <h1>Notruf 112</h1>
+  <p>NORDPATH löst keinen Notruf aus. Rufe 112 über die Telefon-App an und lies die Koordinaten vor. Ohne Netz bietet das iPhone nach dem Wählen Notruf SOS über Satellit an, dafür ist freie Sicht zum Himmel nötig.</p>
+  <div id="koordinaten">–</div>
+  <p><span id="messung"></span><br><b id="alter" role="status"></b></p>
+  <button id="kopieren" disabled>Koordinaten kopieren</button>
+  <button class="zweit" data-zu>Schließen</button>
+</dialog>
 <script>/**
  * MapLibre GL JS
  * @license 3-Clause BSD. Full text of license: https://github.com/maplibre/maplibre-gl-js/blob/v5.24.2/LICENSE.txt
@@ -300,6 +324,81 @@ function mapStyle() {
     ]
   };
 }
+// Startprüfung: [Kennung, Text, Gültigkeit in Stunden]. Haken stehen mit Zeitpunkt in localStorage
+const checkList = () => {
+  const end = route && route.points.length - 1;
+  const hours = route && route.ele && 1.5 * $('tempo').value * walkTime(route.length, route.up[end], route.down[end]);
+  return [
+    ['flugkarte', 'Karte einmal im Flugmodus geöffnet', 24],
+    ['uhr', 'Route auf der Uhr geöffnet, Länge stimmt überein: ' + (route ? `${route.name}, ${km(route.length)}` : 'keine Route geladen'), 24],
+    ['tarn', 'Tarnmodus der Uhr ist aus', 24],
+    ['wetter', 'Vorhersage jünger als 12 Stunden, Warnungen gelesen', 12],
+    ['akku', 'Beide Akkus reichen für Tourdauer plus 50 %' + (hours ? `: ${duration(hours)} ohne Pausen` : ''), 24],
+    ['gepaeck', 'Papierkarte, Kompass, Stirnlampe und Notrufmittel eingepackt', 24],
+    ['person', 'Vertrauensperson kennt Route und späteste Rückmeldung', 24],
+    ['neustart', 'App im Flugmodus geschlossen und neu geöffnet', 24],
+    ['alarm', 'Umkehrzeit als Alarm auf der Uhr gestellt: ' + (alarm ? `${alarm} Uhr, Stand heute` : 'keine Zeit berechnet'), 24]
+  ];
+};
+const loadChecks = () => JSON.parse(localStorage.getItem('nordpath-pruefung')) || {};
+
+function setCheck(id, on) {
+  const checks = loadChecks();
+  if (on) checks[id] = Date.now(); else delete checks[id];
+  localStorage.setItem('nordpath-pruefung', JSON.stringify(checks));
+  showChecks();
+}
+
+function showChecks() {
+  const checks = loadChecks();
+  let done = mapComplete ? 1 : 0;
+  const state = document.createElement('label');
+  state.textContent = mapComplete ? '✓ Karte vollständig gespeichert' : '✗ Karte unvollständig, bitte neu laden';
+  state.className = mapComplete ? '' : 'bad';
+  const rows = checkList().map(([id, text, valid]) => {
+    const row = document.createElement('label'), box = document.createElement('input');
+    box.type = 'checkbox';
+    box.id = 'check-' + id;
+    box.checked = Date.now() - checks[id] < valid * 3600000;
+    if (box.checked) done++;
+    box.onchange = () => setCheck(id, box.checked);
+    row.append(box, text);
+    return row;
+  });
+  $('liste').replaceChildren(state, ...rows);
+  $('pruefen').textContent = `Startprüfung ${done}/${rows.length + 1}`;
+}
+
+// Notruf: letzte Messung { lat, lon, accuracy, time } mit Alter, damit eine alte Position nie als aktuell gilt
+let fix = null, gpsError = '', noteTimer;
+const degrees = f => `${f.lat.toFixed(5)}, ${f.lon.toFixed(5)}`;
+
+function showEmergency() {
+  $('kopieren').disabled = !fix;
+  $('alter').className = gpsError ? 'bad' : '';
+  if (!fix) { $('koordinaten').textContent = '–'; $('messung').textContent = ''; $('alter').textContent = gpsError || 'Warte auf GPS'; return; }
+  const age = Math.max(0, Math.round((Date.now() - fix.time) / 1000));
+  $('koordinaten').textContent = degrees(fix);
+  $('messung').textContent = `Breite, Länge (WGS84). Genauigkeit ±${Math.round(fix.accuracy)} m, gemessen ${new Date(fix.time).toLocaleString('de-DE')}`;
+  $('alter').textContent = age < 60 ? 'Aktuelle Position' : `Achtung: Position ist ${age < 3600 ? Math.floor(age / 60) + ' min' : duration(age / 3600)} alt` + (gpsError ? '. ' + gpsError : '');
+  if (age >= 60) $('alter').className = 'bad';
+}
+
+function openEmergency() {
+  if (watchId !== null) navigator.geolocation.clearWatch(watchId); // neu starten, falls iOS die Messung angehalten hat
+  gpsError = '';
+  $('kopieren').textContent = 'Koordinaten kopieren';
+  watchPosition();
+  showEmergency();
+  noteTimer = setInterval(showEmergency, 1000);
+  $('notruf').showModal();
+}
+
+async function copyPosition() {
+  const text = `Position ${degrees(fix)} (Breite, Länge WGS84), ±${Math.round(fix.accuracy)} m, gemessen ${new Date(fix.time).toLocaleString('de-DE')}`;
+  try { await navigator.clipboard.writeText(text); $('kopieren').textContent = 'Kopiert'; }
+  catch (e) { $('kopieren').textContent = 'Nicht möglich, Zahlen gedrückt halten'; }
+}
 const $ = id => document.getElementById(id);
 const store = (mode, action) => new Promise((resolve, reject) => {
   const open = indexedDB.open('nordpath', 1);
@@ -323,7 +422,7 @@ const say = (text, bad) => { $('meldung').textContent = text || ''; $('meldung')
 const sayGps = (text, bad) => { say(text, bad); gpsMessage = !!text; };
 
 let gpsMessage = false;
-let map, bounds, route, progress = null, marker, watching = false, follow = false;
+let map, bounds, route, progress = null, marker, watching = false, follow = false, mapComplete = false, alarm = null;
 
 function openArchive(file) {
   const source = new pmtiles.FileSource(file);
@@ -332,6 +431,7 @@ function openArchive(file) {
 }
 
 async function chooseMap(file) {
+  $('pruefung').close();
   say('Karte wird geprüft und gespeichert');
   let header;
   try { header = await openArchive(file).getHeader(); } catch (e) { return say('Das ist keine Kartendatei (.pmtiles)', true); }
@@ -345,6 +445,7 @@ async function chooseMap(file) {
 
 async function showMap(file) {
   const archive = openArchive(file), header = await archive.getHeader();
+  mapComplete = file.size >= header.tileDataOffset + header.tileDataLength;
   bounds = [[header.minLon, header.minLat], [header.maxLon, header.maxLat]];
   const protocol = new pmtiles.Protocol();
   protocol.add(archive);
@@ -387,6 +488,7 @@ function showTimes(here) {
   line.style.display = here ? '' : 'none';
   $('hier').textContent = $('ziel').textContent = '–';
   $('hier').className = '';
+  alarm = null;
   $('hiertext').textContent = 'Umkehr hier bis';
   if (!route.ele) { $('hoehen').textContent = 'Keine Höhen in der Route, deshalb keine Zeiten. Vor dem Update geladene Routen bitte neu öffnen.'; return; }
   const end = route.points.length - 1, up = route.up[end], down = route.down[end];
@@ -397,6 +499,7 @@ function showTimes(here) {
   $('zieltext').textContent = distance(route.points[0], route.points[end]) > 200 ? 'Umkehr am Ziel bis' : 'Am fernsten Punkt bis';
   if (dark === null) return;
   $('ziel').textContent = span(turnTimes(dark, buffer, pace, route.farthest));
+  alarm = $('ziel').textContent.split('–')[0];
   if (!here) return;
   const home = wayHome(route, progress.along), times = turnTimes(dark, buffer, pace, home.hours);
   if (home.ahead) $('hiertext').textContent = 'Weiter hier bis';
@@ -421,14 +524,19 @@ async function chooseGpx(file) {
     route = next;
     progress = null;
     localStorage.removeItem('nordpath-fortschritt');
+    localStorage.removeItem('nordpath-pruefung');
     follow = false;
     say('');
     showRoute(true);
+    showChecks();
   } catch (e) { say(e.message, true); }
 }
 
 function onPosition(p) {
   const pos = [p.coords.longitude, p.coords.latitude], accuracy = p.coords.accuracy;
+  fix = { lon: pos[0], lat: pos[1], accuracy, time: p.timestamp };
+  gpsError = '';
+  if (!map) return;
   watching = true;
   if (gpsMessage) sayGps('');
   if (!marker) {
@@ -450,11 +558,16 @@ function onPosition(p) {
 }
 
 function onPositionError(e) {
-  sayGps({ 1: 'Standort ist nicht freigegeben', 2: 'Keine Position verfügbar', 3: 'Noch kein GPS-Signal' }[e.code], true);
+  gpsError = { 1: 'Standort ist nicht freigegeben', 2: 'Keine Position verfügbar', 3: 'Noch kein GPS-Signal' }[e.code];
+  sayGps(gpsError, true);
   if (e.code === 1) { navigator.geolocation.clearWatch(watchId); watchId = null; }
 }
 
 let watchId = null;
+function watchPosition() {
+  watchId = navigator.geolocation.watchPosition(onPosition, onPositionError, { enableHighAccuracy: true, maximumAge: 0, timeout: 60000 });
+}
+
 function startPosition() {
   follow = true;
   if (marker && watching) {
@@ -464,7 +577,7 @@ function startPosition() {
   }
   if (watchId === null) {
     sayGps('Warte auf GPS');
-    watchId = navigator.geolocation.watchPosition(onPosition, onPositionError, { enableHighAccuracy: true, maximumAge: 0, timeout: 60000 });
+    watchPosition();
   }
 }
 
@@ -473,8 +586,14 @@ $('gpxdatei').onchange = e => { if (e.target.files[0]) chooseGpx(e.target.files[
 $('position').onclick = startPosition;
 for (const id of ['puffer', 'tempo']) {
   $(id).value = localStorage.getItem('nordpath-' + id) || $(id).value;
-  $(id).onchange = () => { localStorage.setItem('nordpath-' + id, $(id).value); showProgress(); };
+  $(id).onchange = () => { localStorage.setItem('nordpath-' + id, $(id).value); showProgress(); setCheck('alarm', false); };
 }
+$('pruefen').onclick = () => { showChecks(); $('pruefung').showModal(); };
+for (const b of document.querySelectorAll('[data-notruf]')) b.onclick = openEmergency;
+for (const b of document.querySelectorAll('[data-zu]')) b.onclick = () => b.closest('dialog').close();
+$('notruf').onclose = () => clearInterval(noteTimer);
+$('kopieren').onclick = copyPosition;
+document.addEventListener('visibilitychange', () => { if (!document.hidden && map) { if (route) showProgress(); showChecks(); } });
 
 (async () => {
   if (navigator.serviceWorker) navigator.serviceWorker.register('sw.js').catch(e => say('Offline-Start nicht möglich: ' + e.message, true));
@@ -488,6 +607,7 @@ for (const id of ['puffer', 'tempo']) {
       progress = JSON.parse(localStorage.getItem('nordpath-fortschritt'));
       showRoute(true);
     }
+    showChecks();
   } catch (e) {
     $('start').hidden = false;
     say('Karte konnte nicht geöffnet werden: ' + (e && e.message), true);

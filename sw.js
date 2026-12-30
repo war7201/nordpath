@@ -1,5 +1,5 @@
 // Bei jeder Änderung an index.html die Nummer erhöhen, sonst bleibt die alte Fassung aktiv.
-const CACHE = 'nordpath-app-2';
+const CACHE = 'nordpath-app-3';
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.add(new Request('./', { cache: 'reload' }))).then(() => self.skipWaiting()));
