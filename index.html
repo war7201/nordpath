@@ -36,9 +36,9 @@
   #zeichnen input { box-sizing: border-box; width: 100%; min-height: 44px; margin-top: 8px; padding: 0 8px; border: 0; border-radius: 8px; background: #2b4a45; color: #f1f6f3; font: inherit; }
   button:disabled { opacity: .45; }
   ul { margin: 0; padding-left: 20px; }
-  #ausstiegliste div { display: flex; gap: 12px; align-items: center; border-bottom: 1px solid #2b4a45; padding: 8px 0; }
-  #ausstiegliste span { flex: 1; }
-  dialog #ausstiegliste button { width: auto; margin: 0; min-height: 44px; background: #2b4a45; color: #f1f6f3; font-size: 15px; }
+  #ausstiegliste div, #kartenliste div { display: flex; gap: 12px; align-items: center; border-bottom: 1px solid #2b4a45; padding: 8px 0; }
+  #ausstiegliste span, #kartenliste span { flex: 1; }
+  dialog #ausstiegliste button, dialog #kartenliste button { width: auto; margin: 0; min-height: 44px; background: #2b4a45; color: #f1f6f3; font-size: 15px; }
   .wahl { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 14px; color: #b5c9c2; }
   select { display: block; width: 100%; min-height: 44px; padding: 0 8px; border: 0; border-radius: 8px; background: #2b4a45; color: #f1f6f3; font: 17px -apple-system, system-ui, sans-serif; }
   #genau { font-size: 14px; color: #b5c9c2; }
@@ -57,6 +57,7 @@
   .tip:not(:empty)::after { content: " ⓘ"; }
   #tipp { position: fixed; inset: auto; box-sizing: border-box; max-width: min(320px, calc(100vw - 24px)); margin: 0; padding: 12px 14px; border: 0; border-radius: 10px; background: #f1f6f3; color: #102626; font-size: 15px; box-shadow: 0 4px 20px #000a; }
   button.frage, dialog button.frage { flex: none; width: 40px; min-height: 40px; margin: 0; padding: 0; border-radius: 50%; background: #2b4a45; color: #f1f6f3; font-size: 19px; }
+  #oeffnekarten { position: absolute; top: calc(env(safe-area-inset-top) + 60px); right: 10px; width: auto; min-height: 40px; padding: 0 14px; background: #2b4a45; color: #f1f6f3; font-size: 15px; box-shadow: 0 1px 4px #0006; }
   #kartenhilfe { position: absolute; top: calc(env(safe-area-inset-top) + 10px); right: 10px; box-shadow: 0 1px 4px #0006; }
   dialog h1 { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   #hilfe details { border-bottom: 1px solid #2b4a45; }
@@ -83,9 +84,11 @@
   dialog #kalender button[aria-pressed=true] { background: #2b4a45; }
   #kompassbild { display: block; width: 100%; max-width: 340px; margin: 0 auto; }
   #kompassbild text { fill: #f1f6f3; font: 600 15px -apple-system, system-ui, sans-serif; text-anchor: middle; }
+  #kompassbild .grad { fill: #b5c9c2; font-size: 11px; font-weight: 400; }
+  #sternrand { margin-top: 0; text-align: center; }
   #richtung { font-size: 30px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
   dialog #mitdrehen { font-size: 13px; }
-  #eigene { margin-top: 8px; }
+  #eigene, #gebiet, #gebietort, #gebietgroesse, #gebietname { margin-top: 8px; }
   #sternkarte { display: block; width: 100%; aspect-ratio: 1; touch-action: none; }
   #koordinaten { white-space: pre-line; font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; -webkit-user-select: all; user-select: all; }
   input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; }
@@ -95,10 +98,12 @@
 <body>
 <div id="karte"></div>
 <button class="frage" id="kartenhilfe" data-hilfe="start" aria-label="Hilfe">?</button>
+<button id="oeffnekarten">Karten</button>
 <div id="start" hidden>
   <h1>NORDPATH</h1>
   <p>Wähle die Kartendatei <b>karte-hohe-mark.pmtiles</b> aus der Dateien-App. Sie bleibt auf diesem iPhone.</p>
   <label class="knopf">Kartendatei wählen<input type="file" id="kartendatei"></label>
+  <button class="zweit" id="startkarten">Karte aus dem Internet laden</button>
   <button data-hilfe="start">Hilfe</button>
   <button class="not" data-notruf>Notruf</button>
 </div>
@@ -153,6 +158,19 @@
     </div>
   </div>
 </footer>
+<dialog id="karten">
+  <h1>Karten<button class="frage" data-hilfe="karten" aria-label="Hilfe">?</button></h1>
+  <div id="kartenliste"></div>
+  <h2>Weiteres Gebiet laden</h2>
+  <select id="gebiet" aria-label="Gebiet"></select>
+  <input id="gebietort" aria-label="Breite, Länge" placeholder="-28.95, 29.2" autocomplete="off" hidden>
+  <select id="gebietgroesse" aria-label="Größe"><option value="20">20 × 20 km</option><option value="40" selected>40 × 40 km</option><option value="60">60 × 60 km</option></select>
+  <input id="gebietname" aria-label="Name der Karte" placeholder="Name, zum Beispiel Drakensberge" maxlength="40" autocomplete="off">
+  <button id="gebietladen">Karte laden</button>
+  <p id="kartenstand" role="status"></p>
+  <p class="klein">App dabei geöffnet lassen. Das gewählte Gebiet wird an einen Server bei Amazon AWS übertragen. Karte: Protomaps, Daten © OpenStreetMap-Mitwirkende.</p>
+  <button data-zu>Schließen</button>
+</dialog>
 <dialog id="wege">
   <h1>Wege und Notausstiege<button class="frage" data-hilfe="wege" aria-label="Hilfe">?</button></h1>
   <h2><span class="tip" role="button" tabindex="0" data-tip="notausstieg">Notausstiege</span></h2>
@@ -176,6 +194,8 @@
   <details>
     <summary>NORDPATH Fassung <span id="fassung"></span></summary>
     <ul class="klein">
+      <li><b>Fassung 10</b> (30.12.2026): Koordinaten auf der Hauptseite, Karten für weitere Gebiete laden</li>
+      <li><b>Fassung 9</b> (30.12.2026): Gradzahlen im Kompass, Blickrichtung auf der Sternenkarte markiert</li>
       <li><b>Fassung 8</b> (30.12.2026): Hilfe und Erklärungen zum Antippen</li>
       <li><b>Fassung 7</b> (30.12.2026): Versionshinweis in der App</li>
       <li><b>Fassung 6</b> (30.12.2026): Gradskala auf der Sternenkarte</li>
@@ -225,6 +245,7 @@
         <circle r="100" fill="#081418" stroke="#2b4a45" stroke-width="2" /><circle r="88" fill="none" stroke="#b5c9c2" stroke-width="8" stroke-dasharray="1 14.359" stroke-dashoffset=".5" />
         <path d="M0-62L9 0H-9Z" fill="#ff9d8f" /><path d="M0 62L9 0H-9Z" fill="#b5c9c2" />
         <text y="-68">N</text><text x="72" y="5">O</text><text y="80">S</text><text x="-72" y="5">W</text>
+        <text class="grad" transform="rotate(30)" y="-70">30°</text><text class="grad" transform="rotate(60)" y="-70">60°</text><text class="grad" transform="rotate(120)" y="-70">120°</text><text class="grad" transform="rotate(150)" y="-70">150°</text><text class="grad" transform="rotate(210)" y="-70">210°</text><text class="grad" transform="rotate(240)" y="-70">240°</text><text class="grad" transform="rotate(300)" y="-70">300°</text><text class="grad" transform="rotate(330)" y="-70">330°</text>
         <g id="rosesonne"><circle cy="-94" r="6" fill="#ffd24a" /></g><g id="rosemond"><circle cy="-94" r="6" fill="#fff6d6" stroke="#102626" /></g>
       </g>
     </svg>
@@ -240,10 +261,11 @@
   <div id="tab-sterne" hidden>
     <p id="sternzeit"></p>
     <canvas id="sternkarte" role="img" aria-label="Sternenkarte"></canvas>
+    <p class="klein" id="sternrand"><span style="color: #ff9d8f">▲</span> Unten ist vor dir, oben hinter dir.<br>Beim Kompass ist es umgekehrt.</p>
     <input type="range" id="stunde" min="-720" max="720" step="5" value="0" aria-label="Uhrzeit verschieben, plus oder minus 12 Stunden">
     <div class="reiter"><button data-blick="0">N</button><button data-blick="90">O</button><button data-blick="180">S</button><button data-blick="270">W</button><button id="mitdrehen">Kompass</button></div>
     <p id="sternblick"></p>
-    <p class="klein">Mitte ist senkrecht über dir, der untere Rand die Blickrichtung. Außen stehen die Himmelsrichtungen in Grad ab geografisch Nord, an den Ringen die Höhe über dem Horizont. Mit dem Finger drehen, mit dem Regler die Uhrzeit ändern. Sterndaten: d3-celestial.</p>
+    <p class="klein">Mitte ist senkrecht über dir. Zum Vergleich mit dem Himmel das iPhone schräg vor dich halten: Der untere Rand zeigt den Himmel vor dir, links und rechts stimmen. Außen stehen die Himmelsrichtungen in Grad ab geografisch Nord, an den Ringen die Höhe über dem Horizont. Mit dem Finger drehen, mit dem Regler die Uhrzeit ändern. Sterndaten: d3-celestial.</p>
   </div>
   <button data-zu>Schließen</button>
 </dialog>
@@ -276,8 +298,12 @@
   <details id="hilfe-wege"><summary>Wege und Notausstiege</summary>
 <ol><li><b>Notausstieg einzeichnen</b> tippen.</li><li>Auf der Karte die Stelle der Route antippen, an der der Ausstieg beginnt.</li><li>Dem Weg mit weiteren Tipps bis zu Straße, Hütte oder Haltestelle folgen.</li><li>Namen eingeben und speichern.</li></ol>
 <p>Unterwegs erscheint der schnellste Ausstieg mit Strecke, Gehzeit und spätestem Aufbruch. Notausstiege bleiben gespeichert, auch wenn du eine andere Route öffnest.</p></details>
+  <details id="hilfe-karten"><summary>Karten laden</summary>
+<ol><li>Auf der Karte <b>Karten</b> tippen.</li><li>Gebiet wählen: Route mit 5 km Rand, deine Position, Kartenmitte oder eigene Koordinaten.</li><li>Eigene Koordinaten mit Minus für Süd und West, zum Beispiel -28.95, 29.2 für die Drakensberge.</li><li><b>Karte laden</b> tippen, Größe bestätigen und die App geöffnet lassen.</li></ol>
+<p>Am besten zu Hause im WLAN laden, danach ist die Karte offline nutzbar. <b>Zeigen</b> springt zum Gebiet. Alle Karten sind gleichzeitig aktiv, du musst nichts umschalten.</p>
+<p>Der Kartenstand steht in der Liste. Neue Wege und Sperrungen können fehlen.</p></details>
   <details id="hilfe-himmel"><summary>Himmel und Kompass</summary>
-<ul><li><b>Ort:</b> oben wählen. Eigene Koordinaten mit Minus für Süd und West, zum Beispiel -43.5, 172.6.</li><li><b>Kompass:</b> iPhone flach halten. Angezeigt wird geografisch Nord, wie auf der Karte.</li><li><b>Sterne:</b> Mitte ist senkrecht über dir, unten die Blickrichtung. Mit dem Finger oder per Kompass drehen, mit dem Regler die Uhrzeit ändern.</li><li><b>Südhalbkugel:</b> Mond und Sternenhimmel passen sich an.</li><li><b>Zeitzone:</b> Alle Zeiten gelten in der Zeitzone des iPhones.</li></ul></details>
+<ul><li><b>Ort:</b> oben wählen. Eigene Koordinaten mit Minus für Süd und West, zum Beispiel -43.5, 172.6.</li><li><b>Kompass:</b> iPhone flach halten. Angezeigt wird geografisch Nord, wie auf der Karte.</li><li><b>Sterne:</b> Mitte ist senkrecht über dir, unten der Himmel vor dir. Beim Kompass steht die Blickrichtung oben, deshalb liegt Nord dort an anderer Stelle. Mit dem Finger oder per Kompass drehen, mit dem Regler die Uhrzeit ändern.</li><li><b>Südhalbkugel:</b> Mond und Sternenhimmel passen sich an.</li><li><b>Zeitzone:</b> Alle Zeiten gelten in der Zeitzone des iPhones.</li></ul></details>
   <details id="hilfe-wetter"><summary>Wetter</summary>
 <p>Die Vorhersage gilt für Start, höchsten Punkt und Ziel, jeweils zur erwarteten Ankunft. Nach 12 Stunden steht dort „ALT“, nach 24 „VERALTET“.</p><p>Amtliche Warnungen und den Lawinenlagebericht zeigt die App nicht. Lies sie vor dem Start getrennt.</p></details>
   <details id="hilfe-notruf"><summary>Notruf</summary>
@@ -286,7 +312,7 @@
 <ul><li><b>Standort nicht freigegeben:</b> iPhone-Einstellungen, Datenschutz und Sicherheit, Ortungsdienste. Dort den Zugriff für Safari-Websites und für NORDPATH prüfen.</li><li><b>Keine Umkehrzeit:</b> Die GPX-Datei enthält keine Höhen, oder du bist noch nicht nahe der Route.</li><li><b>Kompass springt:</b> Abstand zu Metall und Magnethüllen halten, iPhone in Form einer Acht bewegen.</li><li><b>Update kommt nicht an:</b> App mit Netz zwei- bis dreimal öffnen und ganz schließen. Die Nummer steht unten in der Startprüfung.</li><li><b>Karte unvollständig:</b> Startprüfung, Karte wechseln, Datei neu wählen.</li><li><b>App nie vom Home-Bildschirm löschen</b>, sonst sind Karte, Route und Notausstiege weg.</li></ul></details>
   <details id="hilfe-daten"><summary>Datenschutz und Grenzen</summary>
 <p>Karte, Route und Position bleiben auf dem iPhone. Nur wenn du tippst, gehen Daten hinaus:</p>
-<ul><li>Vorhersage laden: drei Wegpunkte an Open-Meteo</li><li>Höhendaten laden: ungefähres Gebiet an Amazon AWS</li><li>Wegdaten laden: Verlauf der Route an overpass-api.de</li></ul>
+<ul><li>Vorhersage laden: drei Wegpunkte an Open-Meteo</li><li>Höhendaten laden: ungefähres Gebiet an Amazon AWS</li><li>Karte laden: gewähltes Gebiet an Amazon AWS</li><li>Wegdaten laden: Verlauf der Route an overpass-api.de</li></ul>
 <p>Die App ist ein Hilfsmittel und kann ausfallen. Papierkarte, Magnetkompass, Stirnlampe und ein Notrufmittel gehören immer dazu.</p></details>
   <button data-zu>Schließen</button>
 </dialog>
@@ -612,7 +638,7 @@ H.AddAcceleration(b.a,b.r,this.curr.gravitators[m.Uranus].r,1.292024916781969E-8
 return new kd(this.curr.time,a,b)};$jscomp.global.Object.defineProperties(H.prototype,{OriginBody:{configurable:!0,enumerable:!0,get:function(){return this.originBody}},Time:{configurable:!0,enumerable:!0,get:function(){return this.curr.time}}});e.GravitySimulator=H;var kd=function(a,b,c){this.time=a;this.gravitators=b;this.bodies=c}},{}]},{},[1])(1)});
 </script>
 <script>
-const VERSION = '8';
+const VERSION = '10';
 // Entfernungen in Metern, Punkte als [lon, lat]
 const RAD = Math.PI / 180, R = 6371008.8;
 
@@ -733,6 +759,8 @@ function sunset(date, [lon, lat]) {
 
 // Spanne des spätesten Rückwegs in ms: [mit 20 % Zuschlag, im gewählten Tempo]
 const turnTimes = (dark, buffer, pace, hours) => [1.2, 1].map(k => dark - buffer * 60000 - k * pace * hours * 3600000);
+const TILES = 'nordpath://{z}/{x}/{y}';
+
 function mapStyle() {
   const kind = (...k) => ['in', ['get', 'kind'], ['literal', k]];
   const width = (a, b) => ['interpolate', ['exponential', 1.5], ['zoom'], 10, a, 17, b];
@@ -744,7 +772,7 @@ function mapStyle() {
   const track = ['==', ['get', 'kind_detail'], 'track'];
   return {
     version: 8,
-    sources: { karte: { type: 'vector', url: 'pmtiles://karte', attribution: '© OpenStreetMap-Mitwirkende' } },
+    sources: { karte: { type: 'vector', tiles: [TILES], maxzoom: 15, attribution: '© OpenStreetMap-Mitwirkende' } },
     layers: [
       { id: 'hintergrund', type: 'background', paint: { 'background-color': '#dfe5e2' } },
       layer('land', 'fill', 'earth', null, { 'fill-color': '#f6f4ec' }),
@@ -1016,6 +1044,7 @@ function setCheck(id, on) {
 
 function showChecks() {
   const checks = loadChecks();
+  const mapComplete = archives.every(a => a.complete);
   let done = mapComplete ? 1 : 0;
   const state = document.createElement('label');
   state.textContent = mapComplete ? '✓ Karte vollständig gespeichert' : '✗ Karte unvollständig, bitte neu laden';
@@ -1088,19 +1117,35 @@ const say = (text, bad) => { $('meldung').textContent = text || ''; $('meldung')
 const sayGps = (text, bad) => { say(text, bad); gpsMessage = !!text; };
 
 let gpsMessage = false;
-let map, bounds, route, progress = null, marker, watching = false, follow = false, mapComplete = false, alarm = null;
+let map, archives = [], route, progress = null, marker, watching = false, follow = false, alarm = null;
+const OUTSIDE = 'Ein Teil der Route liegt außerhalb der Karte. Oben rechts unter „Karten“ kannst du das Gebiet laden.';
 
-function openArchive(file) {
+function openArchive(file, key) {
   const source = new pmtiles.FileSource(file);
-  source.getKey = () => 'karte';
+  source.getKey = () => key;
   return new pmtiles.PMTiles(source);
+}
+
+async function addArchive(file, key, name, date) {
+  const archive = openArchive(file, key), header = await archive.getHeader();
+  archives.push({ key, name, date, archive, size: file.size, complete: file.size >= header.tileDataOffset + header.tileDataLength, bounds: [[header.minLon, header.minLat], [header.maxLon, header.maxLat]] });
+}
+
+// Jede Kachel kommt aus der ersten Karte, die sie enthält
+async function readTile({ url }) {
+  const [z, x, y] = url.split('?')[0].split('/').slice(2).map(Number);
+  for (const a of archives) {
+    const tile = await a.archive.getZxy(z, x, y);
+    if (tile) return { data: new Uint8Array(tile.data) };
+  }
+  return { data: new Uint8Array() };
 }
 
 async function chooseMap(file) {
   $('pruefung').close();
   say('Karte wird geprüft und gespeichert');
   let header;
-  try { header = await openArchive(file).getHeader(); } catch (e) { return say('Das ist keine Kartendatei (.pmtiles)', true); }
+  try { header = await openArchive(file, 'neu').getHeader(); } catch (e) { return say('Das ist keine Kartendatei (.pmtiles)', true); }
   if (header.tileType !== 1) return say('Diese Kartendatei wird nicht unterstützt', true);
   try {
     if (navigator.storage && navigator.storage.persist) await navigator.storage.persist();
@@ -1109,17 +1154,12 @@ async function chooseMap(file) {
   } catch (e) { say('Karte konnte nicht gespeichert werden: ' + (e && e.message), true); }
 }
 
-async function showMap(file) {
-  const archive = openArchive(file), header = await archive.getHeader();
-  mapComplete = file.size >= header.tileDataOffset + header.tileDataLength;
-  bounds = [[header.minLon, header.minLat], [header.maxLon, header.maxLat]];
-  const protocol = new pmtiles.Protocol();
-  protocol.add(archive);
-  maplibregl.addProtocol('pmtiles', protocol.tile);
+async function showMap() {
+  maplibregl.addProtocol('nordpath', readTile);
   const style = mapStyle();
   style.sources.route = { type: 'geojson', data: { type: 'FeatureCollection', features: [] } };
   style.sources.ausstiege = { type: 'geojson', data: { type: 'FeatureCollection', features: [] } };
-  map = new maplibregl.Map({ container: 'karte', style, bounds, minZoom: 7, maxZoom: 18, attributionControl: false, dragRotate: false, pitchWithRotate: false });
+  map = new maplibregl.Map({ container: 'karte', style, bounds: archives[0].bounds, minZoom: 7, maxZoom: 18, attributionControl: false, dragRotate: false, pitchWithRotate: false });
   map.touchZoomRotate.disableRotation();
   map.addControl(new maplibregl.AttributionControl({ compact: true }), 'top-left');
   map.addControl(new maplibregl.ScaleControl({ maxWidth: 110 }), 'top-left');
@@ -1137,7 +1177,7 @@ function showRoute(fit) {
   showExits();
   showProgress();
   if (fit) map.fitBounds(route.points.reduce((b, p) => b.extend(p), new maplibregl.LngLatBounds(route.points[0], route.points[0])), { padding: 40, duration: 0 });
-  if (!route.points.every(inMap)) say('Ein Teil der Route liegt außerhalb der Karte', true);
+  if (!route.points.every(inMap)) say(OUTSIDE, true);
 }
 
 const STEPS = 500;
@@ -1176,7 +1216,7 @@ function showTimes(here) {
   $('hier').className = Date.now() > times[0] ? 'bad' : '';
 }
 
-const inMap = p => p[0] >= bounds[0][0] && p[0] <= bounds[1][0] && p[1] >= bounds[0][1] && p[1] <= bounds[1][1];
+const inMap = p => archives.some(({ bounds: b }) => p[0] >= b[0][0] && p[0] <= b[1][0] && p[1] >= b[0][1] && p[1] <= b[1][1]);
 
 function showProgress() {
   const known = progress && watching;
@@ -1222,7 +1262,7 @@ function onPosition(p) {
     marker = new maplibregl.Marker({ element: dot }).setLngLat(pos).addTo(map);
   }
   marker.setLngLat(pos);
-  $('genau').textContent = 'GPS ±' + Math.round(accuracy) + ' m, ' + new Date(p.timestamp).toLocaleTimeString('de-DE');
+  $('genau').textContent = `${latLon(fix, 5)} · ±${Math.round(accuracy)} m, ` + new Date(p.timestamp).toLocaleTimeString('de-DE');
   if (follow) {
     if (inMap(pos)) map.easeTo({ center: pos, zoom: Math.max(map.getZoom(), 14), duration: 300 });
     else { follow = false; sayGps('Deine Position liegt außerhalb der Karte', true); }
@@ -1290,8 +1330,10 @@ function showUpdate() {
   if (navigator.serviceWorker) navigator.serviceWorker.register('sw.js').catch(e => say('Offline-Start nicht möglich: ' + e.message, true));
   try {
     const file = await load('karte');
-    if (!file) { $('start').hidden = false; return; }
-    await showMap(file);
+    if (file) await addArchive(file, 'karte', 'Hauptkarte');
+    for (const g of await load('gebiete') || []) await addArchive(await load(g.key), g.key, g.name, g.date);
+    if (!archives.length) { $('start').hidden = false; return; }
+    await showMap();
     $('leiste').hidden = false;
     route = await load('route');
     exits = await load('ausstiege') || [];
@@ -1315,7 +1357,7 @@ const skyTime = () => new Date(+skyDate + skyShift * 60000);
 const day = d => new Date(d).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
 const WINDS = ['Nord', 'Nordost', 'Ost', 'Südost', 'Süd', 'Südwest', 'West', 'Nordwest'];
 const wind = az => WINDS[Math.round(az / 45) % 8];
-const latLon = p => `${Math.abs(p.lat).toFixed(3)}° ${p.lat < 0 ? 'S' : 'N'}, ${Math.abs(p.lon).toFixed(3)}° ${p.lon < 0 ? 'W' : 'O'}`;
+const latLon = (p, digits = 3) => `${Math.abs(p.lat).toFixed(digits)}° ${p.lat < 0 ? 'S' : 'N'}, ${Math.abs(p.lon).toFixed(digits)}° ${p.lon < 0 ? 'W' : 'O'}`;
 const zoneHint = p => foreignZone(p, new Date()) ? ` Achtung: Der Ort liegt in einer anderen Zeitzone. Alle Zeiten gelten in der Zeitzone des iPhones (${Intl.DateTimeFormat().resolvedOptions().timeZone}).` : '';
 
 // Eigene Koordinaten: „-43.5, 172.6“ oder mit Dezimalkomma „-43,5; 172,6“
@@ -1498,11 +1540,13 @@ function showStars(p = skyPlace()) {
   };
   const taken = [], label = (text, x, y, color, weight = '') => {
     g.font = weight + ' 12px -apple-system, system-ui, sans-serif';
-    const w = g.measureText(text).width, box = [Math.hypot(x + w, y < 0 ? y - 11 : y + 3) > radius ? x - w - 14 : x, y - 11, w, 14]; // am Rand links vom Punkt
-    if (taken.some(t => box[0] < t[0] + t[2] && t[0] < box[0] + w && box[1] < t[1] + 14 && t[1] < box[1] + 14)) return;
+    // rechts vom Punkt, am Rand links, darüber oder darunter
+    const w = g.measureText(text).width, box = [[x, y - 11], [x - w - 14, y - 11], [x - w / 2, y - 25], [x - w / 2, y + 3]].map(q => [...q, w, 14])
+      .find(b => Math.hypot(Math.max(Math.abs(b[0]), Math.abs(b[0] + w)), Math.max(Math.abs(b[1]), Math.abs(b[1] + 14))) <= radius);
+    if (!box || taken.some(t => box[0] < t[0] + t[2] && t[0] < box[0] + w && box[1] < t[1] + 14 && t[1] < box[1] + 14)) return;
     taken.push(box);
     g.fillStyle = color;
-    g.fillText(text, box[0], y);
+    g.fillText(text, box[0], box[1] + 11);
   };
   const circle = (x, y, r, color) => { g.fillStyle = color; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
 
@@ -1558,6 +1602,9 @@ function showStars(p = skyPlace()) {
     g.fillText(az % 90 ? az + '°' : 'NOSW'[az / 90], (radius + 20) * x, (radius + 18) * y);
   }
 
+  // Blickrichtung, wie das Dreieck im Kompass
+  g.fillStyle = '#ff9d8f'; g.beginPath(); g.moveTo(0, radius + 25); g.lineTo(-6, radius + 33); g.lineTo(6, radius + 33); g.fill();
+
   const sun = bodyAt('Sun', p, time).alt;
   $('sternzeit').textContent = `${day(time)}, ${clock(time)} Uhr. ` + (sun > -0.3 ? 'Tag, Sterne sind nicht sichtbar.' : sun > -6 ? 'Helle Dämmerung, höchstens Planeten sichtbar.' : sun > -18 ? 'Dämmerung, helle Sterne sichtbar.' : 'Nacht.');
   $('sternblick').textContent = `Blick nach ${wind((facing + 360) % 360)}en (${Math.round(facing + 360) % 360}°). ` + (seen.length ? 'Zu sehen: ' + seen.join(', ') + '.' : 'Weder Mond noch helle Planeten in Sicht.');
@@ -1594,6 +1641,225 @@ $('stunde').oninput = e => { skyShift = +e.target.value; showStars(); };
 for (const b of document.querySelectorAll('[data-blick]')) b.onclick = () => { followCompass = false; facing = +b.dataset.blick; showStars(); };
 $('mitdrehen').onclick = async () => { followCompass = heading !== null || await startCompass(); if (!followCompass) $('sternblick').textContent = 'Kompass ist nicht freigegeben.'; };
 $('sternkarte').onpointerdown = turnStars;
+// Karten für weitere Gebiete: Ausschnitt aus der weltweiten Protomaps-Karte laden und als eigene PMTiles-Datei speichern
+const WORLD = 'https://s3.us-west-2.amazonaws.com/us-west-2.opendata.source.coop/protomaps/openstreetmap/v4.pmtiles';
+const MAX_TILES = 30000, MAX_BYTES = 200e6;
+let mapLoad = null; // AbortController, solange geladen wird
+
+const megabytes = bytes => (bytes / 1e6).toLocaleString('de-DE', { maximumFractionDigits: bytes < 1e7 ? 1 : 0 }) + ' MB';
+
+// Rechteck [West, Süd, Ost, Nord] mit Rand in Metern
+function boxAround(points, margin) {
+  const lons = points.map(p => p[0]), lats = points.map(p => p[1]);
+  const north = margin / 111195, east = north / Math.cos(Math.max(...lats.map(Math.abs)) * RAD);
+  return [Math.max(-180, Math.min(...lons) - east), Math.max(-85, Math.min(...lats) - north), Math.min(180, Math.max(...lons) + east), Math.min(85, Math.max(...lats) + north)];
+}
+
+function tilesIn([west, south, east, north]) {
+  const ids = [];
+  for (let z = 0; z <= 15; z++) {
+    const n = 2 ** z, clamp = v => Math.max(0, Math.min(n - 1, Math.floor(v)));
+    const x = lon => clamp((lon + 180) / 360 * n), y = lat => clamp((1 - Math.asinh(Math.tan(lat * RAD)) / Math.PI) / 2 * n);
+    if ((x(east) - x(west) + 1) * (y(south) - y(north) + 1) > MAX_TILES) throw new Error('Das Gebiet ist zu groß');
+    for (let i = x(west); i <= x(east); i++) for (let j = y(north); j <= y(south); j++) ids.push(pmtiles.zxyToTileId(z, i, j));
+  }
+  return ids.sort((a, b) => a - b);
+}
+
+// Lage der Kacheln in der Weltdatei
+async function locate(archive, header, ids, signal) {
+  const found = [];
+  for (const id of ids) {
+    let offset = header.rootDirectoryOffset, length = header.rootDirectoryLength;
+    for (let depth = 0; depth < 4; depth++) {
+      const entry = pmtiles.findTile(await archive.cache.getDirectory(archive.source, offset, length, header, signal), id);
+      if (!entry) break;
+      if (entry.runLength) { found.push({ id, offset: entry.offset, length: entry.length }); break; }
+      offset = header.leafDirectoryOffset + entry.offset; length = entry.length;
+    }
+  }
+  return found;
+}
+
+// Benachbarte Kacheln zusammen abrufen, Lücken unter 64 KB mitladen
+function joinRanges(found) {
+  const parts = [...new Map(found.map(f => [f.offset, f])).values()].sort((a, b) => a.offset - b.offset), ranges = [];
+  for (const { offset, length } of parts) {
+    const last = ranges[ranges.length - 1];
+    if (last && offset - last.end < 65536 && offset + length - last.start < 4e6) { last.end = offset + length; last.parts.push({ offset, length }); }
+    else ranges.push({ start: offset, end: offset + length, parts: [{ offset, length }] });
+  }
+  return ranges;
+}
+
+async function fetchRange(start, end, etag, signal) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const response = await fetch(WORLD, { headers: { Range: `bytes=${start}-${end - 1}` }, cache: 'no-store', signal });
+      if (response.status !== 206) throw new Error('Server antwortet mit ' + response.status);
+      if (etag && response.headers.get('ETag') !== etag) throw new Error('Die Karte auf dem Server wurde gerade erneuert, bitte neu laden');
+      const data = await response.arrayBuffer();
+      if (data.byteLength !== end - start) throw new Error('Übertragung unvollständig');
+      return data;
+    } catch (e) { if (signal.aborted || attempt === 2) throw e; }
+  }
+}
+
+function directory(entries) {
+  const out = [], varint = v => { while (v > 127) { out.push(v % 128 + 128); v = Math.floor(v / 128); } out.push(v); };
+  varint(entries.length);
+  entries.forEach((e, i) => varint(e.id - (i ? entries[i - 1].id : 0)));
+  for (const e of entries) varint(e.run);
+  for (const e of entries) varint(e.length);
+  for (const e of entries) varint(e.offset + 1);
+  return new Uint8Array(out);
+}
+
+// PMTiles v3: Kopf, Wurzel mit Verweis auf ein Blatt, Metadaten, Blatt, Kacheln
+function buildArchive(entries, tiles, size, box, metadata) {
+  const leaf = directory(entries), root = directory([{ id: entries[0].id, run: 0, length: leaf.length, offset: 0 }]), meta = new TextEncoder().encode(JSON.stringify(metadata));
+  const head = new DataView(new ArrayBuffer(127)), leafAt = 127 + root.length + meta.length;
+  new Uint8Array(head.buffer).set(new TextEncoder().encode('PMTiles'));
+  head.setUint8(7, 3);
+  [127, root.length, 127 + root.length, meta.length, leafAt, leaf.length, leafAt + leaf.length, size, entries.length, entries.length, new Set(entries.map(e => e.offset)).size]
+    .forEach((v, i) => head.setBigUint64(8 + 8 * i, BigInt(v), true));
+  [0, 1, 2, 1, 0, 15].forEach((v, i) => head.setUint8(96 + i, v)); // Verzeichnisse unkomprimiert, Kacheln gzip, Vektor, Zoom 0 bis 15
+  box.forEach((v, i) => head.setInt32(102 + 4 * i, Math.round(v * 1e7), true));
+  head.setUint8(118, 10);
+  head.setInt32(119, Math.round((box[0] + box[2]) / 2 * 1e7), true);
+  head.setInt32(123, Math.round((box[1] + box[3]) / 2 * 1e7), true);
+  return new Blob([head.buffer, root, meta, leaf, ...tiles]);
+}
+
+async function loadRegion(name, box, signal, progress) {
+  const ids = tilesIn(box), archive = new pmtiles.PMTiles(WORLD);
+  progress('Größe wird ermittelt');
+  const header = await archive.getHeader(), metadata = await archive.getMetadata(), found = await locate(archive, header, ids, signal);
+  signal.throwIfAborted();
+  if (!found.some(f => f.id >= pmtiles.zxyToTileId(12, 0, 0))) throw new Error('Für dieses Gebiet gibt es keine Karte');
+  const ranges = joinRanges(found), total = ranges.reduce((sum, r) => sum + r.end - r.start, 0);
+  if (total > MAX_BYTES) throw new Error(`Das Gebiet ist mit ${megabytes(total)} zu groß, bitte kleiner wählen`);
+  if (!confirm(`„${name}“ laden? Das sind ${megabytes(total)}.`)) return null;
+  let done = 0, next = 0;
+  progress(`0 von ${megabytes(total)}`);
+  await Promise.all([1, 2, 3, 4].map(async () => {
+    while (next < ranges.length) {
+      const range = ranges[next++];
+      range.data = await fetchRange(header.tileDataOffset + range.start, header.tileDataOffset + range.end, header.etag, signal);
+      done += range.end - range.start;
+      progress(`${megabytes(done)} von ${megabytes(total)}`);
+    }
+  }));
+  const tiles = [], place = new Map();
+  let size = 0;
+  for (const range of ranges) for (const part of range.parts) {
+    tiles.push(new Uint8Array(range.data, part.offset - range.start, part.length));
+    place.set(part.offset, size);
+    size += part.length;
+  }
+  const entries = found.map(f => ({ id: f.id, run: 1, length: f.length, offset: place.get(f.offset) }));
+  return { file: buildArchive(entries, tiles, size, box, metadata), date: metadata['planetiler:osm:osmosisreplicationtime'] };
+}
+
+function showMaps() {
+  $('kartenliste').replaceChildren(...archives.map(a => {
+    const row = document.createElement('div'), text = document.createElement('span'), show = document.createElement('button');
+    text.textContent = `${a.name}, ${megabytes(a.size)}` + (a.date ? `, Stand ${new Date(a.date).toLocaleDateString('de-DE')}` : '') + (a.complete ? '' : ', unvollständig');
+    show.textContent = 'Zeigen';
+    show.onclick = () => { follow = false; $('karten').close(); map.fitBounds(a.bounds, { duration: 0 }); };
+    row.append(text, show);
+    if (a.key !== 'karte') {
+      const remove = document.createElement('button');
+      remove.textContent = 'Löschen';
+      remove.onclick = () => deleteRegion(a);
+      row.append(remove);
+    }
+    return row;
+  }));
+}
+
+function openMaps() {
+  const options = [route && ['route', 'Route mit 5 km Rand'], ['position', 'Meine Position'], map && ['mitte', 'Kartenmitte'], ['eigene', 'Eigene Koordinaten']].filter(Boolean), old = $('gebiet').value;
+  $('gebiet').replaceChildren(...options.map(([value, text]) => new Option(text, value)));
+  if (options.some(o => o[0] === old)) $('gebiet').value = old;
+  if (!mapLoad) $('kartenstand').textContent = '';
+  showRegionChoice();
+  showMaps();
+  $('karten').showModal();
+}
+
+function showRegionChoice() {
+  $('gebietort').hidden = $('gebiet').value !== 'eigene';
+  $('gebietgroesse').hidden = $('gebiet').value === 'route';
+}
+
+const currentPosition = () => fix && Date.now() - fix.time < 600000 ? Promise.resolve([fix.lon, fix.lat]) : new Promise((resolve, reject) =>
+  navigator.geolocation.getCurrentPosition(p => resolve([p.coords.longitude, p.coords.latitude]), () => reject(new Error('Keine Position verfügbar')), { enableHighAccuracy: true, timeout: 30000 }));
+
+async function chosenBox() {
+  const half = +$('gebietgroesse').value * 500;
+  switch ($('gebiet').value) {
+    case 'route': return boxAround(route.points, 5000);
+    case 'position': return boxAround([await currentPosition()], half);
+    case 'mitte': return boxAround([map.getCenter().toArray()], half);
+    default: {
+      const p = parsePlace($('gebietort').value);
+      if (!p) throw new Error('Bitte Koordinaten eingeben, zum Beispiel -28.95, 29.2');
+      return boxAround([[p.lon, p.lat]], half);
+    }
+  }
+}
+
+async function startMapLoad() {
+  if (mapLoad) return mapLoad.abort();
+  mapLoad = new AbortController();
+  const signal = mapLoad.signal, state = (text, bad) => { $('kartenstand').textContent = text; $('kartenstand').className = bad ? 'bad' : ''; };
+  $('gebietladen').textContent = 'Abbrechen';
+  try {
+    state('Gebiet wird bestimmt');
+    const box = await chosenBox();
+    signal.throwIfAborted();
+    const name = $('gebietname').value.trim() || ($('gebiet').value === 'route' ? route.name : latLon({ lat: (box[1] + box[3]) / 2, lon: (box[0] + box[2]) / 2 }));
+    const result = await loadRegion(name, box, signal, state);
+    if (!result) return state('');
+    state('Wird gespeichert');
+    if (navigator.storage && navigator.storage.persist) await navigator.storage.persist();
+    const key = 'gebiet-' + Date.now();
+    await save(key, result.file);
+    await save('gebiete', [...(await load('gebiete') || []), { key, name, date: result.date }]);
+    if (!map) return location.reload();
+    await addArchive(await load(key), key, name, result.date);
+    refreshMap();
+    $('gebietname').value = '';
+    state(`„${name}“ ist gespeichert und offline nutzbar.`);
+  } catch (e) {
+    state(signal.aborted ? 'Abgebrochen' : 'Laden nicht möglich: ' + (e && e.message), !signal.aborted);
+  } finally {
+    mapLoad = null;
+    $('gebietladen').textContent = 'Karte laden';
+  }
+}
+
+async function deleteRegion(a) {
+  if (!confirm(`Karte „${a.name}“ löschen?`)) return;
+  await save('gebiete', (await load('gebiete')).filter(g => g.key !== a.key));
+  await store('readwrite', s => s.delete(a.key));
+  archives = archives.filter(x => x !== a);
+  if (!archives.length) return location.reload();
+  refreshMap();
+}
+
+// Karte neu zeichnen, wenn ein Gebiet dazukommt oder wegfällt
+function refreshMap() {
+  map.getSource('karte').setTiles([TILES + '?' + Date.now()]);
+  if ($('meldung').textContent === OUTSIDE && route.points.every(inMap)) say('');
+  showMaps();
+  showChecks();
+}
+
+for (const id of ['oeffnekarten', 'startkarten']) $(id).onclick = openMaps;
+$('gebiet').onchange = showRegionChoice;
+$('gebietladen').onclick = startMapLoad;
 // Vorhersage von Open-Meteo für Start, höchsten Punkt und Ziel: { time, points: [{ name, lat, lon, hours, hourly }] }
 let weather = null;
 const WEATHER = { 0: 'klar', 1: 'überwiegend klar', 2: 'wolkig', 3: 'bedeckt', 45: 'Nebel', 48: 'Reifnebel', 51: 'leichter Niesel', 53: 'Niesel', 55: 'starker Niesel', 56: 'gefrierender Niesel', 57: 'gefrierender Niesel', 61: 'leichter Regen', 63: 'Regen', 65: 'starker Regen', 66: 'gefrierender Regen', 67: 'gefrierender Regen', 71: 'leichter Schneefall', 73: 'Schneefall', 75: 'starker Schneefall', 77: 'Schneegriesel', 80: 'leichte Schauer', 81: 'Schauer', 82: 'heftige Schauer', 85: 'Schneeschauer', 86: 'starke Schneeschauer', 95: 'Gewitter', 96: 'Gewitter mit Hagel', 99: 'Gewitter mit Hagel' };
@@ -1943,7 +2209,7 @@ const TIPS = {
   puffer: 'Zeit, die du vor Sonnenuntergang zurück sein willst. In engen Tälern größer wählen, Bergschatten ist in der Umkehrzeit nicht enthalten.',
   tempo: 'Normtempo: 4 km pro Stunde in der Ebene, 300 Höhenmeter pro Stunde bergauf, 500 bergab. Mit Kindern, Schnee oder schwerem Gepäck langsamer wählen.',
   pausen: 'Summe aller Pausen seit „Tour starten“. Ohne diese Angabe hält die App dich für langsamer, die Umkehrzeit wird dann früher.',
-  gps: 'Umkreis, in dem deine Position wahrscheinlich liegt, und Uhrzeit der letzten Messung. Unter Bäumen und in Schluchten ungenauer.',
+  gps: 'Breite und Länge in Grad (WGS84). Dahinter der Umkreis, in dem deine Position wahrscheinlich liegt, und Uhrzeit der letzten Messung. Unter Bäumen und in Schluchten ungenauer.',
   'Höhe und Richtung': 'Wie hoch die Sonne mittags über dem Horizont steht und in welcher Richtung. Auf der Südhalbkugel meist im Norden.',
   'Bürgerliche Dämmerung': 'Beginn morgens und Ende abends. Dazwischen kannst du draußen meist noch ohne Lampe sehen, im Wald ist es früher dunkel.',
   Nautische: 'Beginn morgens und Ende abends. Umrisse sind noch erkennbar, zum Gehen brauchst du eine Lampe.',
