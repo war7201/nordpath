@@ -108,7 +108,7 @@
   dialog button, dialog label.knopf { width: 100%; margin-top: 10px; }
   dialog button.frage { width: 44px; margin: 0; }
   dialog button[data-rot] { width: 54px; margin-left: auto; font-size: 15px; }
-  dialog > [data-zu] { position: sticky; bottom: calc(var(--unten) + 12px); z-index: 1; margin-top: 20px; box-shadow: 0 0 0 12px var(--grund), 0 48px 0 12px var(--grund); }
+  dialog > [data-zu] { position: sticky; bottom: 0; z-index: 1; margin-top: 20px; box-shadow: 0 0 0 12px var(--grund), 0 48px 0 12px var(--grund); }
   dialog a { color: var(--akzent); }
   dialog section { padding: 12px 0; border-bottom: 1px solid var(--linie); }
   dialog section h2 { margin-top: 0; }
@@ -271,6 +271,7 @@
   <details>
     <summary>NORDPATH Fassung <span id="fassung"></span></summary>
     <ul class="klein">
+      <li><b>Fassung 15</b> (30.12.2026): Kompass startet von selbst und dreht ruhiger, „Schließen“ verdeckt nichts mehr</li>
       <li><b>Fassung 14</b> (30.12.2026): Rotlicht für die Nacht</li>
       <li><b>Fassung 13</b> (30.12.2026): Umkehrzeit für den Wandertag mit Bergschatten, Höhenlinien und Schummerung</li>
       <li><b>Fassung 12</b> (30.12.2026): Live-Himmel in Blickrichtung, Fassung mit Datum auf der Hauptseite</li>
@@ -729,7 +730,7 @@ H.AddAcceleration(b.a,b.r,this.curr.gravitators[m.Uranus].r,1.292024916781969E-8
 return new kd(this.curr.time,a,b)};$jscomp.global.Object.defineProperties(H.prototype,{OriginBody:{configurable:!0,enumerable:!0,get:function(){return this.originBody}},Time:{configurable:!0,enumerable:!0,get:function(){return this.curr.time}}});e.GravitySimulator=H;var kd=function(a,b,c){this.time=a;this.gravitators=b;this.bodies=c}},{}]},{},[1])(1)});
 </script>
 <script>
-const VERSION = '14', VERSION_DATE = '30.12.2026';
+const VERSION = '15', VERSION_DATE = '30.12.2026';
 // Entfernungen in Metern, Punkte als [lon, lat]
 const RAD = Math.PI / 180, R = 6371008.8;
 
@@ -1526,6 +1527,7 @@ function openSky() {
   facing = skyPlace() && skyPlace().lat < 0 ? 0 : 180;
   $('himmel').showModal();
   showSky();
+  if (skyTab === 'kompass') startCompass();
   skyTimer = setInterval(() => { if (skyTab === 'kompass') showCompass(); }, 10000);
 }
 
@@ -1601,6 +1603,7 @@ function moveDate(change) {
 async function startCompass() {
   try {
     if (window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission && await DeviceOrientationEvent.requestPermission() !== 'granted') throw new Error('Kompass ist nicht freigegeben');
+    if (!$('himmel').open) return false; // inzwischen geschlossen
     window.addEventListener('deviceorientation', onCompass);
     $('kompassinfo').textContent = 'Warte auf Kompass';
     return true;
@@ -1620,11 +1623,20 @@ function onCompass(e) {
   const magnetic = (e.webkitCompassHeading + (screen.orientation ? screen.orientation.angle : 0) + 360) % 360;
   heading = { magnetic, true: (magnetic + declination(p, new Date()) + 360) % 360, accuracy: e.webkitCompassAccuracy };
   if (skyTab === 'kompass') turnRose();
-  if (skyTab === 'sterne' && followCompass) { facing = heading.true; showStars(p); }
+  if (skyTab === 'sterne' && followCompass) { facing = heading.true; if (!starFrame) starFrame = requestAnimationFrame(() => { starFrame = 0; if (followCompass) showStars(); }); }
+}
+
+// Rose gleitet zur gemessenen Richtung, auf dem kürzeren Weg
+let starFrame = 0, roseFrame = 0, roseAngle = 0;
+function easeRose() {
+  const off = ((heading ? heading.true : 0) - roseAngle + 540) % 360 - 180;
+  roseAngle = (roseAngle + (Math.abs(off) < 0.2 ? off : off * 0.2) + 360) % 360;
+  $('rose').setAttribute('transform', `rotate(${-roseAngle})`);
+  roseFrame = Math.abs(off) < 0.2 ? 0 : requestAnimationFrame(easeRose);
 }
 
 function turnRose() {
-  $('rose').setAttribute('transform', `rotate(${heading ? -heading.true : 0})`);
+  if (!roseFrame) easeRose();
   $('kompassstart').hidden = !!heading;
   if (!heading) { $('richtung').textContent = '–'; return; }
   $('richtung').textContent = `${Math.round(heading.true) % 360}° ${wind(heading.true)}`;
@@ -1760,7 +1772,7 @@ $('himmel').onclose = () => { clearInterval(skyTimer); stopCompass(); };
 $('ort').onchange = () => { const p = skyPlace(); if (p) facing = p.lat < 0 ? 0 : 180; showSky(); };
 $('eigene').value = localStorage.getItem('nordpath-ort') || '';
 $('eigene').onchange = () => { localStorage.setItem('nordpath-ort', $('eigene').value); $('ort').onchange(); };
-for (const b of document.querySelectorAll('[data-tab]')) b.onclick = () => { skyTab = b.dataset.tab; showSky(); };
+for (const b of document.querySelectorAll('[data-tab]')) b.onclick = () => { skyTab = b.dataset.tab; showSky(); if (skyTab === 'kompass' && !heading) startCompass(); };
 $('tag').onchange = e => { if (e.target.value) { const [y, m, d] = e.target.value.split('-').map(Number), next = new Date(skyDate); next.setFullYear(y, m - 1, d); skyDate = next; } showSky(); };
 $('tagvor').onclick = () => moveDate({ days: 1 });
 $('tagzurueck').onclick = () => moveDate({ days: -1 });
